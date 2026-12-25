@@ -1,0 +1,41 @@
+{
+  "name": "code-monitoring",
+  "displayName": "Code Monitoring",
+  "description": "Thống kê số dòng và tốc độ phát triển của từng file từ git history",
+  "version": "0.1.1",
+  "publisher": "noahphan",
+  "icon": "media/icon.png",
+  "license": "UNLICENSED",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Visualization"],
+  "main": "./src/extension.js",
+  "activationEvents": [],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false, "description": "Extension chạy git trong folder." },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      { "command": "codeMonitoring.open", "title": "Code Monitoring: Mở thống kê" }
+    ],
+    "menus": {
+      "explorer/context": [
+        { "command": "codeMonitoring.open", "when": "explorerResourceIsFolder", "group": "navigation@99" }
+      ]
+    },
+    "configuration": {
+      "title": "Code Monitoring",
+      "properties": {
+        "codeMonitoring.exclude": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": ["node_modules/", "dist/", "out/", "build/", "vendor/", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", ".min.js", ".min.css", ".map"],
+          "description": "Bỏ qua file: mục kết thúc bằng / là tên thư mục, mục bắt đầu bằng . là đuôi file, còn lại là tên file."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

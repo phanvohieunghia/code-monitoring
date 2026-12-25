@@ -1,0 +1,31 @@
+name: Publish extension
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  id-token: write # cho Trusted Publishing (OIDC), không cần token lưu trong repo
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Tag phải khớp version trong package.json
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "$version" ]; then
+            echo "Tag $GITHUB_REF_NAME không khớp version $version"
+            exit 1
+          fi
+
+      - run: npm test
+
+      - run: npx --yes @vscode/vsce@4 publish --oidc --allow-missing-repository --skip-license
