@@ -69,6 +69,7 @@ function html(webview, media) {
 </head>
 <body>
 <div id="app"></div>
+<script nonce="${nonce}" src="${asset('vendor/echarts.min.js')}"></script>
 <script nonce="${nonce}" src="${asset('model.js')}"></script>
 <script nonce="${nonce}" src="${asset('main.js')}"></script>
 </body>

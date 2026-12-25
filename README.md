@@ -12,14 +12,21 @@ You can also right-click a folder in the Explorer and pick the same command.
 
 ## File tab
 
-- Charts for lines over time, added/deleted lines and the top 15 files.
+- Charts for lines over time, net growth, cumulative growth, added/deleted lines and the top 10 files. Each point is a commit time, with the clock shown when several fall on one day; very long histories are grouped by day or week. Zoom with the slider or `Ctrl` + wheel. Charts are drawn with [Apache ECharts](https://echarts.apache.org) (Apache-2.0).
 - Per file: lines, added, deleted, net, lines/week, commits, last change.
+- A bar under each number compares it with the other rows.
 - Click a file to see its own charts and open it.
+- Switch the table between a flat **List** and a folder **Tree**. Folder rows sum their files.
+
+## Languages tab
+
+- Share of lines per language (by file extension) and how each language grew over time.
+- Per language: files, lines, share, added, deleted, net.
 
 ## Commit tab
 
 - Per commit: message, hash, author, date, files, added and deleted lines.
-- Charts for added/deleted lines and the top 15 commits.
+- Charts for added/deleted lines and the top 10 commits.
 - Click a commit to see the changes in each file.
 
 ## Filtering and sorting

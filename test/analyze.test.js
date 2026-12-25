@@ -6,7 +6,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { analyze, isExcluded } = require('../src/analyze');
-const { metrics, commitRows, search, sort, series } = require('../media/model');
+const { metrics, commitRows, search, sort, tree, visible, series, cumulate, languageOf, languages, linesAt } = require('../media/model');
 
 const DAY = 86400;
 const now = Math.floor(Date.now() / 1000);
@@ -62,9 +62,8 @@ test('history follows renames and counts uncommitted lines', async () => {
   assert.deepStrictEqual([week.added, week.net, week.commits, week.speed], [4, 4, 1, 4]);
 
   const buckets = series([file], 90, now);
-  assert.strictEqual(buckets.at(-1).lines, 20);
-  assert.strictEqual(buckets[0].lines, 0);
-  assert.strictEqual(buckets.at(-10).lines, 10);
+  // one point per commit, then "now" with the uncommitted lines
+  assert.deepStrictEqual(buckets.map((b) => b.lines), [10, 14, 20]);
 });
 
 test('reads only the subfolder and skips binary and excluded files', async () => {
@@ -102,4 +101,33 @@ test('search, sort and exclude', () => {
   assert.ok(isExcluded('a/node_modules/x.js', ['node_modules/']));
   assert.ok(isExcluded('app.min.js', ['.min.js']));
   assert.ok(!isExcluded('src/distance.js', ['dist/']));
+});
+
+test('tree sums folders and hides collapsed rows', () => {
+  const row = (path, lines, times) => ({ path, lines, added: lines, deleted: 0, net: lines, speed: 1, commits: times.length, last: Math.max(...times), file: { commits: times.map((t) => [t, 1, 0]) } });
+  const nodes = tree([row('a.js', 50, [1]), row('src/x.js', 3, [1, 2]), row('src/ui/y.js', 4, [2])], 'lines', -1, 0, 10);
+  assert.deepStrictEqual(nodes.map((n) => [n.name, n.lines, n.commits]), [['src', 7, 2], ['a.js', 50, 1]]);
+  assert.deepStrictEqual(visible(nodes, (n, depth) => depth === 0).map((n) => [n.name, n.depth]), [['src', 0], ['ui', 1], ['x.js', 1], ['a.js', 0]]);
+});
+
+test('cumulative growth sums net lines', () => {
+  const buckets = [[5, 0], [0, 8], [10, 1]].map(([added, deleted], i) => ({ start: i, end: i + 1, lines: 0, added, deleted }));
+  assert.deepStrictEqual(cumulate(buckets).map((b) => b.total), [5, -3, 6]);
+});
+
+test('commits on the same day stay separate; many commits fall back to buckets', () => {
+  const file = (commits) => ({ lines: commits.length, uncommitted: 0, commits });
+  const close = series([file([[now - 20, 1, 0], [now - 10, 1, 0]])], 90, now);
+  assert.deepStrictEqual(close.map((b) => [b.end, b.lines]), [[now - 20, 1], [now - 10, 2]]);
+  const many = series([file(Array.from({ length: 300 }, (_, i) => [now - 300 + i, 1, 0]))], 90, now);
+  assert.strictEqual(many.length, 90);
+  assert.strictEqual(many.at(-1).added, 300);
+});
+
+test('groups files by language and rebuilds past line counts', () => {
+  assert.deepStrictEqual(['src/a.TSX', 'Dockerfile', '.env', 'x.unknown', 'a.min.css'].map(languageOf), ['TypeScript', 'Dockerfile', 'Other', 'Other', 'CSS']);
+  const row = (path, lines) => ({ path, lines, added: lines, deleted: 0, net: lines, file: { lines, uncommitted: 0, commits: [[10, lines, 0]] } });
+  const groups = languages([row('a.ts', 60), row('b.ts', 20), row('c.md', 20)]);
+  assert.deepStrictEqual(groups.map((g) => [g.path, g.files, g.lines, g.share]), [['TypeScript', 2, 80, 80], ['Markdown', 1, 20, 20]]);
+  assert.deepStrictEqual([linesAt(groups[0].members, 5, 20), linesAt(groups[0].members, 10, 20)], [0, 80]);
 });
