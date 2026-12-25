@@ -6,7 +6,7 @@ on:
 
 permissions:
   contents: read
-  id-token: write # cho Trusted Publishing (OIDC), không cần token lưu trong repo
+  id-token: write # for Trusted Publishing (OIDC), no stored token needed
 
 jobs:
   publish:
@@ -18,11 +18,11 @@ jobs:
         with:
           node-version: 22
 
-      - name: Tag phải khớp version trong package.json
+      - name: Tag must match the version in package.json
         run: |
           version="v$(node -p "require('./package.json').version")"
           if [ "$GITHUB_REF_NAME" != "$version" ]; then
-            echo "Tag $GITHUB_REF_NAME không khớp version $version"
+            echo "Tag $GITHUB_REF_NAME does not match version $version"
             exit 1
           fi
 

@@ -29,21 +29,21 @@ function repo() {
   return { dir, run, write };
 }
 
-test('lịch sử đi theo file khi đổi tên, tính cả phần chưa commit', async () => {
+test('history follows renames and counts uncommitted lines', async () => {
   const { dir, run, write } = repo();
   write('old name.js', 10);
   run(['add', '-A']);
   run(['commit', '-m', '1'], 60);
-  run(['mv', 'old name.js', 'mới.js']);
-  write('mới.js', 14);
+  run(['mv', 'old name.js', 'néw.js']);
+  write('néw.js', 14);
   run(['add', '-A']);
   run(['commit', '-m', '2'], 3);
-  write('mới.js', 20);
+  write('néw.js', 20);
   write('untracked.js', 5);
 
   const { files, warning } = await analyze(dir);
   assert.strictEqual(warning, '');
-  const file = files.find((f) => f.path === 'mới.js');
+  const file = files.find((f) => f.path === 'néw.js');
   assert.deepStrictEqual(file.commits.map((c) => [c[1], c[2]]), [[10, 0], [4, 0]]);
   assert.strictEqual(file.lines, 20);
   assert.strictEqual(file.uncommitted, 6);
@@ -52,7 +52,7 @@ test('lịch sử đi theo file khi đổi tên, tính cả phần chưa commit'
   const { commits } = await analyze(dir);
   assert.deepStrictEqual(commits.map((c) => [c.subject, c.author, c.files]), [
     ['1', 't', [['old name.js', 10, 0]]],
-    ['2', 't', [['mới.js', 4, 0]]],
+    ['2', 't', [['néw.js', 4, 0]]],
   ]);
   const recent = commitRows(commits, 7, now);
   assert.deepStrictEqual(recent.map((r) => [r.subject, r.added, r.total, r.files]), [['2', 4, 4, 1]]);
@@ -67,7 +67,7 @@ test('lịch sử đi theo file khi đổi tên, tính cả phần chưa commit'
   assert.strictEqual(buckets.at(-10).lines, 10);
 });
 
-test('chỉ đọc folder con, bỏ qua binary và file bị loại trừ', async () => {
+test('reads only the subfolder and skips binary and excluded files', async () => {
   const { dir, run, write } = repo();
   write('sub/a.js', 3);
   write('sub/package-lock.json', 100);
@@ -80,12 +80,12 @@ test('chỉ đọc folder con, bỏ qua binary và file bị loại trừ', asyn
   assert.deepStrictEqual(files.map((f) => [f.path, f.lines, f.commits.length]), [['a.js', 3, 1]]);
 });
 
-test('folder không có git và repo chưa commit vẫn đếm được dòng', async () => {
+test('counts lines without git or without commits', async () => {
   const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-plain-'));
-  fs.writeFileSync(path.join(plain, 'a.py'), 'một\nhai');
+  fs.writeFileSync(path.join(plain, 'a.py'), 'one\ntwo');
   const noGit = await analyze(plain);
   assert.strictEqual(noGit.files[0].lines, 2);
-  assert.match(noGit.warning, /git/);
+  assert.match(noGit.warning, /git/i);
 
   const { dir, write } = repo();
   write('a.js', 2);
@@ -94,7 +94,7 @@ test('folder không có git và repo chưa commit vẫn đếm được dòng', 
   assert.match(empty.warning, /commit/);
 });
 
-test('search, sort và exclude', () => {
+test('search, sort and exclude', () => {
   const rows = [{ path: 'src/b.ts', lines: 5 }, { path: 'src/a.test.ts', lines: 9 }, { path: 'docs/c.md', lines: 1 }];
   assert.deepStrictEqual(search(rows, 'SRC -test').map((r) => r.path), ['src/b.ts']);
   assert.deepStrictEqual(sort(rows, 'lines', -1).map((r) => r.lines), [9, 5, 1]);

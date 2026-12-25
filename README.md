@@ -1,51 +1,51 @@
 # Code Monitoring
 
-Xem code của bạn lớn lên thế nào: số dòng và tốc độ phát triển của từng file, từng commit, lấy từ git history ngay trong VS Code.
+See how your code grows: line counts and growth rate for every file and every commit, read from git history inside VS Code.
 
-## Bắt đầu
+## Getting started
 
-1. Mở một folder có git.
-2. Bấm `Cmd+Shift+P` (Windows/Linux: `Ctrl+Shift+P`).
-3. Chạy **Code Monitoring: Mở thống kê**.
+1. Open a folder that uses git.
+2. Press `Cmd+Shift+P` (Windows/Linux: `Ctrl+Shift+P`).
+3. Run **Code Monitoring: Open Dashboard**.
 
-Bạn cũng có thể chuột phải vào một folder trong Explorer và chọn lệnh này.
+You can also right-click a folder in the Explorer and pick the same command.
 
-## Tab File
+## File tab
 
-- Chart số dòng theo thời gian, dòng thêm/xoá và top 15 file.
-- Mỗi file: số dòng, thêm, xoá, tăng ròng, dòng/tuần, số commit, lần sửa cuối.
-- Bấm vào một file để xem chart riêng và mở file.
+- Charts for lines over time, added/deleted lines and the top 15 files.
+- Per file: lines, added, deleted, net, lines/week, commits, last change.
+- Click a file to see its own charts and open it.
 
-## Tab Commit
+## Commit tab
 
-- Mỗi commit: nội dung, hash, tác giả, ngày, số file, dòng thêm, dòng xoá.
-- Chart dòng thêm/xoá và top 15 commit.
-- Bấm vào một commit để xem thay đổi ở từng file.
+- Per commit: message, hash, author, date, files, added and deleted lines.
+- Charts for added/deleted lines and the top 15 commits.
+- Click a commit to see the changes in each file.
 
-## Lọc và sắp xếp
+## Filtering and sorting
 
-- **Khoảng thời gian:** 7 ngày, 30 ngày, 90 ngày, 1 năm, toàn bộ.
-- **Sort:** theo mọi cột, tăng hoặc giảm dần.
-- **Search:** nhiều từ khoá, thêm `-` để loại trừ. Ví dụ `src .ts -test`.
+- **Time range:** 7 days, 30 days, 90 days, 1 year, all time.
+- **Sort:** by any column, ascending or descending.
+- **Search:** several terms at once; prefix a term with `-` to exclude it. Example: `src .ts -test`.
 
-## Cách tính
+## How numbers are calculated
 
-- **Dòng/tuần** = (dòng thêm − dòng xoá) / số tuần trong khoảng đã chọn. Với "Toàn bộ", tính từ commit đầu tiên của file. Tối thiểu 1 tuần.
-- Số dòng gồm cả dòng trống và comment.
-- Thêm, xoá và commit chỉ tính phần đã commit, bỏ qua merge commit.
-- Tab Commit tính cả file đã bị xoá, nên tổng có thể lệch với tab File.
-- Đường số dòng được tính lùi từ số dòng hiện tại, nên số liệu quá khứ là xấp xỉ nếu merge có sửa conflict.
+- **Lines/week** = (added − deleted) / weeks in the selected range. For "All time" it starts at the file's first commit. The minimum is 1 week.
+- Line counts include blank lines and comments.
+- Added, deleted and commit counts cover committed changes only and skip merge commits.
+- The Commit tab includes deleted files, so its totals can differ from the File tab.
+- The line history is worked backwards from the current count, so past values are approximate if merges resolved conflicts.
 
-## Cài đặt
+## Settings
 
-`codeMonitoring.exclude`: file và thư mục bị bỏ qua. Mặc định gồm `node_modules/`, `dist/`, `out/`, `build/`, `vendor/`, file lock và file minify. File binary và file trên 2 MB luôn bị bỏ qua.
+`codeMonitoring.exclude`: files and folders to skip. The defaults include `node_modules/`, `dist/`, `out/`, `build/`, `vendor/`, lock files and minified files. Binary files and files over 2 MB are always skipped.
 
-## Yêu cầu
+## Requirements
 
-- VS Code 1.80 trở lên.
-- Đã cài git. Folder không có git chỉ hiện số dòng hiện tại.
-- Folder phải được đánh dấu tin cậy (Workspace Trust).
+- VS Code 1.80 or later.
+- Git installed. A folder without git only shows current line counts.
+- The folder must be trusted (Workspace Trust).
 
-## Quyền riêng tư
+## Privacy
 
-Extension đọc file và git history trên máy bạn và không gửi dữ liệu đi đâu.
+The extension reads files and git history on your machine and sends nothing anywhere.

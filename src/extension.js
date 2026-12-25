@@ -60,7 +60,7 @@ function html(webview, media) {
   const nonce = crypto.randomBytes(16).toString('hex');
   const asset = (name) => webview.asWebviewUri(vscode.Uri.joinPath(media, name));
   return `<!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';">

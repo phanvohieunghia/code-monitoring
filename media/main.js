@@ -7,32 +7,32 @@
 
   const COLUMNS = [
     ['path', 'File'],
-    ['lines', 'Số dòng'],
-    ['added', 'Thêm'],
-    ['deleted', 'Xoá'],
-    ['net', 'Tăng ròng'],
-    ['speed', 'Dòng/tuần'],
-    ['commits', 'Commit'],
-    ['last', 'Sửa lần cuối'],
+    ['lines', 'Lines'],
+    ['added', 'Added'],
+    ['deleted', 'Deleted'],
+    ['net', 'Net'],
+    ['speed', 'Lines/week'],
+    ['commits', 'Commits'],
+    ['last', 'Last change'],
   ];
   const COMMIT_COLUMNS = [
-    ['subject', 'Nội dung'],
+    ['subject', 'Message'],
     ['hash', 'Hash'],
-    ['author', 'Tác giả'],
-    ['time', 'Ngày'],
-    ['files', 'Số file'],
-    ['added', 'Thêm'],
-    ['deleted', 'Xoá'],
-    ['net', 'Tăng ròng'],
-    ['total', 'Tổng dòng đổi'],
+    ['author', 'Author'],
+    ['time', 'Date'],
+    ['files', 'Files'],
+    ['added', 'Added'],
+    ['deleted', 'Deleted'],
+    ['net', 'Net'],
+    ['total', 'Changed lines'],
   ];
   const TEXT_KEYS = ['path', 'subject', 'hash', 'author'];
-  const PERIODS = [[7, '7 ngày'], [30, '30 ngày'], [90, '90 ngày'], [365, '1 năm'], [0, 'Toàn bộ']];
+  const PERIODS = [[7, '7 days'], [30, '30 days'], [90, '90 days'], [365, '1 year'], [0, 'All time']];
 
   const state = Object.assign({ query: '', days: 90, key: 'speed', dir: -1, selected: null, tab: 'files', commitKey: 'time', commitDir: -1, commit: null, limit: PAGE }, vscode.getState());
   let data = null;
 
-  // Mọi nội dung đều đi qua textContent nên tên file không thể chèn HTML.
+  // All content goes through textContent, so file names cannot inject HTML.
   function el(tag, attrs, ...children) {
     const svg = ['svg', 'rect', 'line', 'path', 'text', 'title', 'g'].includes(tag);
     const node = svg ? document.createElementNS(SVG, tag) : document.createElement(tag);
@@ -44,27 +44,27 @@
     return node;
   }
 
-  const num = (n) => Math.round(n).toLocaleString('vi-VN');
+  const num = (n) => Math.round(n).toLocaleString('en-US');
   const fmt = {
-    speed: (n) => (n > 0 ? '+' : '') + n.toLocaleString('vi-VN', { maximumFractionDigits: 1 }),
+    speed: (n) => (n > 0 ? '+' : '') + n.toLocaleString('en-US', { maximumFractionDigits: 1 }),
     net: (n) => (n > 0 ? '+' : '') + num(n),
-    last: (t) => (t ? new Date(t * 1000).toLocaleDateString('vi-VN') : '—'),
-    time: (t) => new Date(t * 1000).toLocaleDateString('vi-VN'),
+    last: (t) => (t ? new Date(t * 1000).toLocaleDateString('en-US') : '—'),
+    time: (t) => new Date(t * 1000).toLocaleDateString('en-US'),
   };
   const show = (key, value) => (fmt[key] || num)(value);
-  const date = (t) => new Date(t * 1000).toLocaleDateString('vi-VN');
+  const date = (t) => new Date(t * 1000).toLocaleDateString('en-US');
 
   const app = document.getElementById('app');
-  const input = el('input', { type: 'search', placeholder: 'Tìm file… (vd: src .ts -test)', value: state.query, 'aria-label': 'Tìm file' });
-  const period = el('select', { 'aria-label': 'Khoảng thời gian' }, ...PERIODS.map(([d, label]) => el('option', { value: d }, label)));
+  const input = el('input', { type: 'search', placeholder: 'Search files… (e.g. src .ts -test)', value: state.query, 'aria-label': 'Search files' });
+  const period = el('select', { 'aria-label': 'Time range' }, ...PERIODS.map(([d, label]) => el('option', { value: d }, label)));
   period.value = state.days;
-  const order = el('select', { 'aria-label': 'Sắp xếp theo' });
-  const tabs = [['files', 'File'], ['commits', 'Commit']].map(([id, label]) =>
+  const order = el('select', { 'aria-label': 'Sort by' });
+  const tabs = [['files', 'File'], ['commits', 'Commits']].map(([id, label]) =>
     el('button', { class: 'tab', 'data-tab': id, onclick: () => update({ tab: id }) }, label));
   const direction = el('button', {});
-  const content = el('div', {}, el('p', {}, 'Đang đọc folder…'));
+  const content = el('div', {}, el('p', {}, 'Reading folder…'));
   app.append(
-    el('div', { class: 'toolbar' }, el('div', { class: 'tabs' }, ...tabs), input, period, order, direction, el('button', { onclick: () => vscode.postMessage({ type: 'refresh' }) }, 'Tải lại')),
+    el('div', { class: 'toolbar' }, el('div', { class: 'tabs' }, ...tabs), input, period, order, direction, el('button', { onclick: () => vscode.postMessage({ type: 'refresh' }) }, 'Reload')),
     content
   );
 
@@ -91,7 +91,7 @@
     return el('section', { class: 'chart' }, el('h3', {}, title), legend || null, svg);
   }
 
-  /** Biểu đồ đường: tổng số dòng theo thời gian. */
+  /** Line chart: total lines over time. */
   function lineChart(buckets) {
     const W = 600, H = 180, L = 52, B = 18, T = 8;
     const max = Math.max(1, ...buckets.map((b) => b.lines));
@@ -99,18 +99,18 @@
     const x = (i) => L + (i + 0.5) * step;
     const y = (v) => T + (H - T - B) * (1 - v / max);
     const points = buckets.map((b, i) => `${i ? 'L' : 'M'}${x(i)},${y(b.lines)}`).join('');
-    return el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Số dòng theo thời gian' },
+    return el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Lines over time' },
       ...axis(W, L, y, max),
       el('path', { d: `${points}L${x(buckets.length - 1)},${y(0)}L${x(0)},${y(0)}Z`, class: 'area' }),
       el('path', { d: points, class: 'line' }),
       ...buckets.map((b, i) =>
-        el('rect', { x: L + i * step, y: T, width: step, height: H - T - B, class: 'hit' }, el('title', {}, `${date(b.end)}: ${num(b.lines)} dòng`))
+        el('rect', { x: L + i * step, y: T, width: step, height: H - T - B, class: 'hit' }, el('title', {}, `${date(b.end)}: ${num(b.lines)} lines`))
       ),
       ...dates(W, L, H, buckets)
     );
   }
 
-  /** Cột dòng thêm (trên) và dòng xoá (dưới) theo từng khoảng. */
+  /** Added lines (up) and deleted lines (down) per interval. */
   function churnChart(buckets) {
     const W = 600, H = 180, L = 52, B = 18, T = 8;
     const max = Math.max(1, ...buckets.map((b) => Math.max(b.added, b.deleted)));
@@ -128,7 +128,7 @@
         el('rect', { x: bx, y: mid, width: step * 0.7, height: down, class: 'deleted' })
       );
     });
-    return el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Dòng thêm và xoá theo thời gian' },
+    return el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Added and deleted lines over time' },
       el('line', { x1: L, x2: W, y1: mid, y2: mid, class: 'grid' }),
       el('text', { x: L - 6, y: T + 9, class: 'end' }, `+${num(max)}`),
       el('text', { x: L - 6, y: H - B, class: 'end' }, `-${num(max)}`),
@@ -151,7 +151,7 @@
     ];
   }
 
-  /** Xếp hạng 15 file đầu theo đúng cột và chiều đang sort. */
+  /** Ranks the first 15 files by the current sort column and direction. */
   function rankChart(rows) {
     const key = state.key === 'path' || state.key === 'last' ? 'lines' : state.key;
     const top = rows.slice(0, 15);
@@ -166,7 +166,7 @@
         el('span', { class: 'value' }, show(key, r[key]))
       );
     }));
-    return chartBox(`Top ${top.length} file theo ${label}`, list);
+    return chartBox(`Top ${top.length} files by ${label}`, list);
   }
 
   function select(path) {
@@ -189,7 +189,7 @@
       )
     );
     const more = rows.length > state.limit
-      ? el('button', { onclick: () => { state.limit += PAGE; render(); } }, `Xem thêm (còn ${num(rows.length - state.limit)} file)`)
+      ? el('button', { onclick: () => { state.limit += PAGE; render(); } }, `Show more (${num(rows.length - state.limit)} files left)`)
       : null;
     return el('section', {}, el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, head), el('tbody', {}, ...body))), more);
   }
@@ -205,11 +205,11 @@
     const { key, dir } = sorting();
     const rows = sort(search(all, state.query), key, dir);
     if (!rows.length) {
-      content.append(el('p', {}, data.commits.length ? 'Không có commit nào khớp trong khoảng này.' : 'Chưa có commit nào.'));
+      content.append(el('p', {}, data.commits.length ? 'No matching commits in this time range.' : 'No commits yet.'));
       return;
     }
     const sum = (k) => rows.reduce((s, r) => s + r[k], 0);
-    // Gom các commit đang hiện thành một "file" để dùng lại cách chia bucket.
+    // Treat the visible commits as one "file" to reuse the bucketing.
     const changes = rows.map((r) => [r.time, r.added, r.deleted]).sort((a, b) => a[0] - b[0]);
     const buckets = series([{ lines: 0, uncommitted: 0, commits: changes }], state.days, data.generatedAt);
 
@@ -228,23 +228,23 @@
       ? el('section', { class: 'chart' },
           el('h3', {}, `${selected.hash} · ${selected.author} · ${date(selected.time)} · ${selected.subject}`),
           el('div', { class: 'scroll' }, el('table', {},
-            el('thead', {}, el('tr', {}, ...['File', 'Thêm', 'Xoá'].map((h) => el('th', {}, h)))),
+            el('thead', {}, el('tr', {}, ...['File', 'Added', 'Deleted'].map((h) => el('th', {}, h)))),
             el('tbody', {}, ...selected.commit.files.map(([path, a, d]) =>
               el('tr', {}, el('td', {}, path), el('td', {}, num(a)), el('td', {}, num(d))))))))
       : null;
 
     content.append(...[
-      el('h2', {}, `${num(rows.length)} commit`),
+      el('h2', {}, `${num(rows.length)} commits`),
       el('div', { class: 'cards' },
-        card('Commit', num(rows.length)),
-        card('Thêm', `+${num(sum('added'))}`),
-        card('Xoá', `-${num(sum('deleted'))}`),
-        card('Tăng ròng', fmt.net(sum('net'))),
-        card('TB dòng đổi/commit', num(sum('total') / rows.length))),
+        card('Commits', num(rows.length)),
+        card('Added', `+${num(sum('added'))}`),
+        card('Deleted', `-${num(sum('deleted'))}`),
+        card('Net', fmt.net(sum('net'))),
+        card('Avg changed lines/commit', num(sum('total') / rows.length))),
       el('div', { class: 'charts' },
-        chartBox('Dòng thêm / xoá theo commit', churnChart(buckets),
-          el('div', { class: 'legend' }, el('span', { class: 'key-added' }, 'Thêm'), el('span', { class: 'key-deleted' }, 'Xoá')))),
-      chartBox(`Top ${top.length} commit theo ${COMMIT_COLUMNS.find(([k]) => k === rankKey)[1]}`, rank),
+        chartBox('Added / deleted lines by commit', churnChart(buckets),
+          el('div', { class: 'legend' }, el('span', { class: 'key-added' }, 'Added'), el('span', { class: 'key-deleted' }, 'Deleted')))),
+      chartBox(`Top ${top.length} commits by ${COMMIT_COLUMNS.find(([k]) => k === rankKey)[1]}`, rank),
       detail,
       commitTable(rows),
     ].filter(Boolean));
@@ -257,24 +257,24 @@
         el('button', { onclick: () => sortBy(k, key === k ? -dir : undefined) }, label + (key === k ? (dir > 0 ? ' ▲' : ' ▼') : '')))));
     const body = rows.slice(0, state.limit).map((r) =>
       el('tr', { class: r.hash === state.commit ? 'selected' : '' },
-        el('td', { class: 'subject' }, el('button', { class: 'link', title: r.subject, onclick: () => selectCommit(r.hash) }, r.subject || '(không có nội dung)')),
+        el('td', { class: 'subject' }, el('button', { class: 'link', title: r.subject, onclick: () => selectCommit(r.hash) }, r.subject || '(no message)')),
         el('td', {}, r.hash),
         el('td', {}, r.author),
         ...COMMIT_COLUMNS.slice(3).map(([k]) => el('td', {}, show(k, r[k])))));
     const more = rows.length > state.limit
-      ? el('button', { onclick: () => { state.limit += PAGE; render(); } }, `Xem thêm (còn ${num(rows.length - state.limit)} commit)`)
+      ? el('button', { onclick: () => { state.limit += PAGE; render(); } }, `Show more (${num(rows.length - state.limit)} commits left)`)
       : null;
     return el('section', {}, el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, head), el('tbody', {}, ...body))), more);
   }
 
   function render() {
     const current = sorting();
-    order.replaceChildren(...current.columns.map(([k, label]) => el('option', { value: k }, `Sắp xếp: ${label}`)));
+    order.replaceChildren(...current.columns.map(([k, label]) => el('option', { value: k }, `Sort: ${label}`)));
     order.value = current.key;
-    direction.textContent = current.dir > 0 ? 'Tăng dần ▲' : 'Giảm dần ▼';
+    direction.textContent = current.dir > 0 ? 'Ascending ▲' : 'Descending ▼';
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.tab === state.tab));
-    input.placeholder = state.tab === 'commits' ? 'Tìm commit… (nội dung, tác giả, hash, file)' : 'Tìm file… (vd: src .ts -test)';
-    input.setAttribute('aria-label', state.tab === 'commits' ? 'Tìm commit' : 'Tìm file');
+    input.placeholder = state.tab === 'commits' ? 'Search commits… (message, author, hash, file)' : 'Search files… (e.g. src .ts -test)';
+    input.setAttribute('aria-label', state.tab === 'commits' ? 'Search commits' : 'Search files');
     if (!data) return;
     if (state.tab === 'commits') {
       content.replaceChildren();
@@ -291,28 +291,28 @@
     content.replaceChildren();
     if (data.warning) content.append(el('p', { class: 'warning' }, data.warning));
     if (!rows.length && !selected) {
-      content.append(el('p', {}, data.files.length ? 'Không có file nào khớp tìm kiếm.' : 'Folder không có file text nào.'));
+      content.append(el('p', {}, data.files.length ? 'No files match your search.' : 'This folder has no text files.'));
       return;
     }
     const buckets = series(scope, state.days, data.generatedAt);
-    // el() lọc null; content.append() thì không.
+    // el() drops nulls; content.append() does not.
     content.append(...[
-      el('h2', {}, selected ? selected.path : `${num(rows.length)} file`),
+      el('h2', {}, selected ? selected.path : `${num(rows.length)} files`),
       selected
         ? el('div', { class: 'actions' },
-            el('button', { onclick: () => vscode.postMessage({ type: 'open', path: selected.path }) }, 'Mở file'),
-            el('button', { onclick: () => select(selected.path) }, '← Tất cả file'))
+            el('button', { onclick: () => vscode.postMessage({ type: 'open', path: selected.path }) }, 'Open file'),
+            el('button', { onclick: () => select(selected.path) }, '← All files'))
         : null,
       el('div', { class: 'cards' },
-        card('Số dòng', num(sum('lines'))),
-        card('Thêm', `+${num(sum('added'))}`),
-        card('Xoá', `-${num(sum('deleted'))}`),
-        card('Tăng ròng', fmt.net(sum('net'))),
-        card('Dòng/tuần', fmt.speed(sum('speed')))),
+        card('Lines', num(sum('lines'))),
+        card('Added', `+${num(sum('added'))}`),
+        card('Deleted', `-${num(sum('deleted'))}`),
+        card('Net', fmt.net(sum('net'))),
+        card('Lines/week', fmt.speed(sum('speed')))),
       el('div', { class: 'charts' },
-        chartBox('Số dòng theo thời gian', lineChart(buckets)),
-        chartBox('Dòng thêm / xoá', churnChart(buckets),
-          el('div', { class: 'legend' }, el('span', { class: 'key-added' }, 'Thêm'), el('span', { class: 'key-deleted' }, 'Xoá')))),
+        chartBox('Lines over time', lineChart(buckets)),
+        chartBox('Added / deleted lines', churnChart(buckets),
+          el('div', { class: 'legend' }, el('span', { class: 'key-added' }, 'Added'), el('span', { class: 'key-deleted' }, 'Deleted')))),
       rankChart(rows),
       table(rows),
     ].filter(Boolean));
@@ -323,7 +323,7 @@
       data = msg.data;
       render();
     } else if (msg.type === 'error') {
-      content.replaceChildren(el('p', { class: 'warning' }, `Lỗi: ${msg.message}`));
+      content.replaceChildren(el('p', { class: 'warning' }, `Error: ${msg.message}`));
     }
   });
   render();

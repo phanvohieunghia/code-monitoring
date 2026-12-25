@@ -1,10 +1,10 @@
-// Tính toán thuần, dùng chung cho webview và test.
+// Pure calculations shared by the webview and the tests.
 (function (root) {
   'use strict';
   const DAY = 86400;
   const WEEK = 7 * DAY;
 
-  /** Chỉ số của một file trong `days` ngày gần nhất (0 = toàn bộ lịch sử). */
+  /** Metrics for one file over the last `days` days (0 = all history). */
   function metrics(file, days, now) {
     const since = days ? now - days * DAY : 0;
     let added = 0;
@@ -18,13 +18,13 @@
     }
     const first = file.commits.length ? file.commits[0][0] : now;
     const last = file.commits.length ? file.commits[file.commits.length - 1][0] : 0;
-    // Tối thiểu 1 tuần để file vừa tạo không có tốc độ ảo quá lớn.
+    // At least 1 week, so a brand-new file does not get an inflated rate.
     const weeks = Math.max(1, (days ? days * DAY : now - first) / WEEK);
     const net = added - deleted;
     return { path: file.path, lines: file.lines, added, deleted, net, commits, speed: net / weeks, last, file };
   }
 
-  /** Chỉ số từng commit trong `days` ngày gần nhất. `text` dùng để search. */
+  /** Per-commit metrics over the last `days` days. `text` is what search matches. */
   function commitRows(commits, days, now) {
     const since = days ? now - days * DAY : 0;
     return commits
@@ -49,7 +49,7 @@
       });
   }
 
-  /** Lọc theo mọi từ khoá (cách nhau bằng khoảng trắng); từ bắt đầu bằng - là loại trừ. */
+  /** Keeps rows matching every space-separated term; a leading - excludes. */
   function search(rows, query) {
     const terms = query.toLowerCase().split(/\s+/).filter((t) => t && t !== '-');
     return rows.filter((row) => {
@@ -66,9 +66,9 @@
   }
 
   /**
-   * Chia khoảng thời gian thành các bucket (ngày hoặc tuần), trả về
-   * { start, end, lines, added, deleted } cho một nhóm file.
-   * `lines` được tính lùi từ số dòng hiện tại nên điểm cuối luôn khớp thực tế.
+   * Splits the time range into day or week buckets and returns
+   * { start, end, lines, added, deleted } for a group of files.
+   * `lines` is worked backwards from the current count, so the last point is always accurate.
    */
   function series(files, days, now) {
     let first = now;
@@ -94,7 +94,7 @@
         buckets[i].deleted += d;
         net[i] += a - d;
       }
-      // Phần chưa commit thuộc về "bây giờ" (bucket cuối).
+      // Uncommitted changes belong to "now" (the last bucket).
       net[count - 1] += file.uncommitted;
       for (let i = count - 1; i >= 0; i--) {
         buckets[i].lines += Math.max(0, file.lines - after);

@@ -8,7 +8,7 @@ const LOG_FORMAT = '%x01%ct%x02%h%x02%an%x02%s';
 
 function git(cwd, args) {
   return new Promise((resolve, reject) => {
-    // core.fsmonitor=false: không cho config của repo chạy lệnh ngoài.
+    // core.fsmonitor=false: stops the repo's config from running external commands.
     execFile('git', ['-c', 'core.fsmonitor=false', ...args], { cwd, maxBuffer: 512 * 1024 * 1024 }, (err, stdout) =>
       err ? reject(err) : resolve(stdout)
     );
@@ -25,7 +25,7 @@ function isExcluded(file, rules) {
   });
 }
 
-/** Số dòng của một file text; null nếu là binary, quá lớn hoặc không đọc được. */
+/** Line count of a text file; null if it is binary, too large or unreadable. */
 async function countLines(file) {
   try {
     const stat = await fs.lstat(file);
@@ -54,8 +54,8 @@ async function walk(root, rules, dir = '') {
 
 /**
  * Parse `git log --reverse -z --numstat -M --format=LOG_FORMAT`.
- * history: Map<path, [timestamp, added, deleted][]>, lịch sử đi theo file khi đổi tên.
- * commits: từng commit kèm [path, added, deleted] tại thời điểm commit.
+ * history: Map<path, [timestamp, added, deleted][]>, history follows a file across renames.
+ * commits: each commit with [path, added, deleted] as of that commit.
  */
 function parseLog(raw, exclude = []) {
   const history = new Map();
@@ -77,7 +77,7 @@ function parseLog(raw, exclude = []) {
     if (!stat) continue;
     let file = stat[3];
     if (!file) {
-      // đổi tên: hai token tiếp theo là đường dẫn cũ và mới
+      // rename: the next two tokens are the old and new paths
       const from = tokens[++i];
       file = tokens[++i];
       if (history.has(from)) {
@@ -90,11 +90,11 @@ function parseLog(raw, exclude = []) {
     history.get(file).push([time, Number(stat[1]), Number(stat[2])]);
     if (commit && !isExcluded(file, exclude)) commit.files.push([file, Number(stat[1]), Number(stat[2])]);
   }
-  // Commit chỉ đụng file binary hoặc file bị loại trừ thì không có dòng nào để thống kê.
+  // Commits touching only binary or excluded files have no lines to count.
   return { history, commits: commits.filter((c) => c.files.length) };
 }
 
-/** Chênh lệch dòng chưa commit của từng file so với HEAD. */
+/** Uncommitted line difference of each file against HEAD. */
 function parseDiff(raw) {
   const net = new Map();
   for (const token of raw.split('\0')) {
@@ -114,7 +114,7 @@ async function analyze(root, exclude = []) {
     names = (await git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard'])).split('\0').filter(Boolean);
   } catch {
     names = await walk(root, exclude);
-    warning = 'Folder này không đọc được bằng git nên chỉ có số dòng hiện tại, không có tốc độ phát triển.';
+    warning = 'Git cannot read this folder, so only current line counts are shown, without growth rates.';
   }
   if (!warning) {
     try {
@@ -126,7 +126,7 @@ async function analyze(root, exclude = []) {
         await git(root, ['diff', '--no-ext-diff', '--no-textconv', '--relative', '--no-renames', '-z', '--numstat', 'HEAD', '--', '.'])
       );
     } catch {
-      warning = 'Repo chưa có commit nên chưa có tốc độ phát triển.';
+      warning = 'This repository has no commits yet, so there are no growth rates.';
     }
   }
 
@@ -136,7 +136,7 @@ async function analyze(root, exclude = []) {
     const lines = await countLines(path.join(root, name));
     if (lines === null) continue;
     const commits = (history.get(name) || []).sort((a, b) => a[0] - b[0]);
-    // File chưa được git theo dõi thì toàn bộ là phần chưa commit.
+    // An untracked file is entirely uncommitted.
     const uncommitted = pending.has(name) ? pending.get(name) : commits.length ? 0 : lines;
     files.push({ path: name, lines, uncommitted, commits });
   }

@@ -1,8 +1,8 @@
 {
   "name": "code-monitoring",
   "displayName": "Code Monitoring",
-  "description": "Thống kê số dòng và tốc độ phát triển của từng file từ git history",
-  "version": "0.1.1",
+  "description": "Line counts and growth rate for every file and commit, from git history",
+  "version": "0.1.2",
   "publisher": "noahphan",
   "icon": "media/icon.png",
   "license": "UNLICENSED",
@@ -11,12 +11,12 @@
   "main": "./src/extension.js",
   "activationEvents": [],
   "capabilities": {
-    "untrustedWorkspaces": { "supported": false, "description": "Extension chạy git trong folder." },
+    "untrustedWorkspaces": { "supported": false, "description": "This extension runs git inside the folder." },
     "virtualWorkspaces": false
   },
   "contributes": {
     "commands": [
-      { "command": "codeMonitoring.open", "title": "Code Monitoring: Mở thống kê" }
+      { "command": "codeMonitoring.open", "title": "Code Monitoring: Open Dashboard" }
     ],
     "menus": {
       "explorer/context": [
@@ -30,7 +30,7 @@
           "type": "array",
           "items": { "type": "string" },
           "default": ["node_modules/", "dist/", "out/", "build/", "vendor/", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", ".min.js", ".min.css", ".map"],
-          "description": "Bỏ qua file: mục kết thúc bằng / là tên thư mục, mục bắt đầu bằng . là đuôi file, còn lại là tên file."
+          "description": "Files to skip: entries ending in / are folder names, entries starting with . are file extensions, anything else is a file name."
         }
       }
     }
