@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   const vscode = acquireVsCodeApi();
-  const { metrics, commitRows, search, sort, tree, visible, series, cumulate, languageOf, languages, linesAt } = window.Model;
+  const { metrics, commitRows, search, sort, tree, visible, series, cumulate, languageOf, areaOf, languages, linesAt } = window.Model;
   const SVG = 'http://www.w3.org/2000/svg';
   const { echarts } = window;
   const PAGE = 200;
@@ -90,7 +90,7 @@
 
   const app = document.getElementById('app');
   const input = el('input', { type: 'search', value: state.query, spellcheck: 'false' });
-  const tabs = [['files', 'Files'], ['languages', 'Languages'], ['commits', 'Commits']].map(([id, label]) =>
+  const tabs = [['files', 'Files'], ['languages', 'Languages'], ['areas', 'Areas'], ['commits', 'Commits']].map(([id, label]) =>
     el('button', { type: 'button', 'data-tab': id, onclick: () => update({ tab: id }) }, label));
   const periods = PERIODS.map(([days, label]) =>
     el('button', { type: 'button', 'data-days': days, onclick: () => update({ days }) }, label));
@@ -126,11 +126,13 @@
   const sorting = () => ({
     files: { columns: COLUMNS, key: state.key, dir: state.dir },
     languages: { columns: LANGUAGE_COLUMNS, key: state.langKey, dir: state.langDir },
+    areas: { columns: [['path', 'Area'], ...LANGUAGE_COLUMNS.slice(1)], key: state.langKey, dir: state.langDir },
     commits: { columns: COMMIT_COLUMNS, key: state.commitKey, dir: state.commitDir },
   })[state.tab];
   const sortBy = (key, dir = TEXT_KEYS.includes(key) ? 1 : -1) => update({
     files: { key, dir },
     languages: { langKey: key, langDir: dir },
+    areas: { langKey: key, langDir: dir },
     commits: { commitKey: key, commitDir: dir },
   }[state.tab]);
   order.addEventListener('change', () => sortBy(order.value));
@@ -367,7 +369,7 @@
   }
 
   function languageDonut(top) {
-    const box = el('div', { class: 'plot', role: 'img', 'aria-label': 'Share of lines by language. The table below lists the values.' });
+    const box = el('div', { class: 'plot', role: 'img', 'aria-label': 'Share of lines. The table below lists the values.' });
     pending.push({ box, custom: (c) => ({
       color: c.palette,
       tooltip: {
@@ -551,25 +553,33 @@
     }));
   }
 
-  function languagesView() {
-    const files = data.files.map((f) => metrics(f, state.days, data.generatedAt)).map((r) => ({ ...r, text: `${r.path}\n${languageOf(r.path)}` }));
+  /** Statistics per language or per area: the same charts and table over different groups. */
+  function groupView() {
+    const byArea = state.tab === 'areas';
+    const files = data.files.map((f) => metrics(f, state.days, data.generatedAt));
     const found = search(files, state.query);
     if (!found.length) {
       return [emptyState(data.files.length ? 'No files match your search.' : 'This folder has no text files.', state.query)];
     }
-    const groups = languages(found);
+    const groups = languages(found, byArea ? areaOf : languageOf);
     const rows = sort(groups, state.langKey, state.langDir);
     const top = topLanguages(groups);
     const buckets = series(found.map((r) => r.file), state.days, data.generatedAt);
     measure(rows);
     return [
-      el('h2', {}, `${num(rows.length)} ${rows.length === 1 ? 'language' : 'languages'}`),
+      el('h2', {}, `${num(rows.length)} ${byArea ? (rows.length === 1 ? 'area' : 'areas') : (rows.length === 1 ? 'language' : 'languages')}`),
       el('div', { class: 'charts' },
         panel('Share of lines', languageDonut(top)),
-        panel('Lines by language over time', languageTrend(top, buckets))),
-      dataTable(rows, 'languages', rows.map((r) =>
-        el('tr', {}, el('td', { class: 'text' }, r.path), ...LANGUAGE_COLUMNS.slice(1).map(([k]) => cell(k, r[k]))))),
+        panel(`Lines by ${byArea ? 'area' : 'language'} over time`, languageTrend(top, buckets))),
+      byArea ? el('p', { class: 'note' }, 'Areas are guessed from folder names, file names and extensions. Click one to see its files.') : null,
+      dataTable(rows, byArea ? 'areas' : 'languages', rows.map((r) =>
+        el('tr', {}, el('td', { class: 'text' }, byArea ? areaLink(r.path) : r.path), ...LANGUAGE_COLUMNS.slice(1).map(([k]) => cell(k, r[k]))))),
     ];
+  }
+
+  function areaLink(name) {
+    const query = `area:${name.toLowerCase()}`;
+    return el('button', { type: 'button', class: 'link', onclick: () => { input.value = query; update({ tab: 'files', query, selected: null }); } }, name);
   }
 
   function emptyState(message, canClear) {
@@ -665,7 +675,7 @@
     animate = showing !== shownView;
     shownView = showing;
     content.classList.toggle('enter', animate);
-    const view = { files: filesView, languages: languagesView, commits: commitsView }[state.tab]();
+    const view = { files: filesView, languages: groupView, areas: groupView, commits: commitsView }[state.tab]();
     // el() drops nulls; replaceChildren() does not.
     content.replaceChildren(...[data.warning ? el('p', { class: 'warning', role: 'status' }, data.warning) : null, ...view].filter(Boolean));
     drawCharts();

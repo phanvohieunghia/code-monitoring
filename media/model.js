@@ -55,7 +55,9 @@
     const terms = query.toLowerCase().split(/\s+/).filter((t) => t && t !== '-');
     return rows.filter((row) => {
       const p = (row.text || row.path).toLowerCase();
-      return terms.every((t) => (t[0] === '-' ? !p.includes(t.slice(1)) : p.includes(t)));
+      // `area:backend` looks at the file's area; every other term looks at the text.
+      const has = (t) => (t.startsWith('area:') ? !row.text && areaOf(row.path).toLowerCase().startsWith(t.slice(5)) : p.includes(t));
+      return terms.every((t) => (t[0] === '-' ? !has(t.slice(1)) : has(t)));
     });
   }
 
@@ -198,11 +200,46 @@
     return BY_NAME.get(name) || (dot >= 0 && BY_EXTENSION.get(name.slice(dot + 1))) || 'Other';
   }
 
-  /** Sums file rows by language. `share` is the percentage of all lines. */
-  function languages(rows) {
+  // Folder names that say which side of an app a file is on. The outermost one wins.
+  const SIDES = [
+    ['Frontend', /^(frontend|front-end|client|web|webapp|ui|components|pages|styles|public)$/],
+    ['Backend', /^(backend|back-end|server|api|services?|controllers|routes)$/],
+  ];
+
+  /**
+   * Part of the project a file belongs to, guessed from its folders, name and
+   * extension. The first matching rule wins.
+   */
+  function areaOf(path) {
+    const lower = path.toLowerCase();
+    const name = lower.slice(lower.lastIndexOf('/') + 1);
+    const dirs = lower.split('/').slice(0, -1);
+    const ext = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : '';
+    const inside = (re) => dirs.some((d) => re.test(d));
+
+    if (inside(/^(\.github|\.circleci|\.gitlab|k8s|kubernetes|helm|terraform|ansible|deploy|deployment|infra|ci)$/)
+      || /^(dockerfile|docker-compose|compose\.ya?ml|jenkinsfile|makefile|\.gitlab-ci|nginx)/.test(name) || /^(tf|tfvars|sh|bash|ps1)$/.test(ext)) return 'DevOps';
+    if (/^(md|mdx|rst|adoc)$/.test(ext) || inside(/^(docs?|documentation)$/) || /^(license|notice|changelog|readme)/.test(name)) return 'Docs';
+    if (inside(/^(tests?|__tests__|specs?|e2e|androidtest)$/) || /(\.(test|spec)\.|_(test|spec)\.|^test_.*\.py$)/.test(name)
+      || /Tests?\.(java|kt|swift|cs|php)$/.test(path)) return 'Tests';
+    if (inside(/^migrations?$/) || /^(sql|prisma)$/.test(ext)) return 'Database';
+    if (inside(/^(android|ios)$/) || /^(dart|swift|m|mm)$/.test(ext)) return 'Mobile';
+    if (name.startsWith('.') || /\.config\.|^requirements.*\.txt$|^(go\.mod|go\.sum|gemfile)$/.test(name)
+      || /^(json|jsonc|json5|yml|yaml|toml|ini|xml|plist|properties|gradle|lock|env)$/.test(ext)) return 'Config';
+    for (const dir of dirs) {
+      const side = SIDES.find(([, re]) => re.test(dir));
+      if (side) return side[0];
+    }
+    if (/^(tsx|jsx|vue|svelte|astro|html|htm|css|scss|sass|less|svg)$/.test(ext)) return 'Frontend';
+    if (/^(py|java|go|rs|rb|php|cs|kt|scala|c|h|cpp|cc|cxx|hpp)$/.test(ext)) return 'Backend';
+    return 'Other';
+  }
+
+  /** Sums file rows by group, by default the language. `share` is the percentage of all lines. */
+  function languages(rows, nameOf = languageOf) {
     const groups = new Map();
     for (const row of rows) {
-      const name = languageOf(row.path);
+      const name = nameOf(row.path);
       if (!groups.has(name)) groups.set(name, { path: name, files: 0, lines: 0, added: 0, deleted: 0, net: 0, share: 0, members: [] });
       const g = groups.get(name);
       g.files++;
@@ -227,7 +264,7 @@
     return buckets.map((b) => ({ ...b, total: (total += b.added - b.deleted) }));
   }
 
-  const api = { languageOf, languages, linesAt, cumulate, metrics, commitRows, search, sort, tree, visible, series };
+  const api = { areaOf, languageOf, languages, linesAt, cumulate, metrics, commitRows, search, sort, tree, visible, series };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Model = api;
 })(this);

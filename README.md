@@ -23,6 +23,11 @@ You can also right-click a folder in the Explorer and pick the same command.
 - Share of lines per language (by file extension) and how each language grew over time.
 - Per language: files, lines, share, added, deleted, net.
 
+## Areas tab
+
+- The same charts and table, grouped into Frontend, Backend, Mobile, Database, DevOps, Tests, Docs, Config and Other.
+- Areas are guessed from folder names, file names and extensions, so check them for your project. Click an area, or search `area:backend`, to list its files.
+
 ## Commit tab
 
 - Per commit: message, hash, author, date, files, added and deleted lines.

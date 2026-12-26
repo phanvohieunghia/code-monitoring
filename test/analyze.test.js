@@ -6,7 +6,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { analyze, isExcluded } = require('../src/analyze');
-const { metrics, commitRows, search, sort, tree, visible, series, cumulate, languageOf, languages, linesAt } = require('../media/model');
+const { metrics, commitRows, search, sort, tree, visible, series, cumulate, languageOf, areaOf, languages, linesAt } = require('../media/model');
 
 const DAY = 86400;
 const now = Math.floor(Date.now() / 1000);
@@ -130,4 +130,17 @@ test('groups files by language and rebuilds past line counts', () => {
   const groups = languages([row('a.ts', 60), row('b.ts', 20), row('c.md', 20)]);
   assert.deepStrictEqual(groups.map((g) => [g.path, g.files, g.lines, g.share]), [['TypeScript', 2, 80, 80], ['Markdown', 1, 20, 20]]);
   assert.deepStrictEqual([linesAt(groups[0].members, 5, 20), linesAt(groups[0].members, 10, 20)], [0, 80]);
+});
+
+test('sorts files into areas and filters by area', () => {
+  const cases = {
+    'client/api/users.ts': 'Frontend', 'server/views/page.html': 'Backend', 'src/App.tsx': 'Frontend', 'app/models.py': 'Backend',
+    '.github/workflows/ci.yml': 'DevOps', 'Dockerfile': 'DevOps', 'server/package.json': 'Config', 'README.md': 'Docs',
+    'src/a.test.ts': 'Tests', 'src/UserTest.java': 'Tests', 'db/migrations/001.py': 'Database', 'ios/App.swift': 'Mobile',
+    'src/latest.js': 'Other',
+  };
+  for (const [path, area] of Object.entries(cases)) assert.strictEqual(areaOf(path), area, path);
+  const rows = [{ path: 'server/a.ts' }, { path: 'web/b.ts' }];
+  assert.deepStrictEqual(search(rows, 'area:back').map((r) => r.path), ['server/a.ts']);
+  assert.deepStrictEqual(search(rows, '-area:backend').map((r) => r.path), ['web/b.ts']);
 });

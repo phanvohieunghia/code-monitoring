@@ -199,3 +199,4 @@ button { transition: background-color 0.15s, color 0.15s, border-color 0.15s; }
 .card:hover { transform: translateY(-2px); border-color: var(--accent); }
 tbody tr { transition: background-color 0.15s; }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } .card:hover { transform: none; } }
+.note { margin: 0 0 8px; color: var(--muted); }

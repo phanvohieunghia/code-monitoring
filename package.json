@@ -2,7 +2,7 @@
   "name": "code-monitoring",
   "displayName": "Code Monitoring",
   "description": "Line counts and growth rate for every file and commit, from git history",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "publisher": "noahphan",
   "icon": "media/icon.png",
   "license": "UNLICENSED",
