@@ -10,6 +10,30 @@ See how your code grows: line counts and growth rate for every file and every co
 
 You can also right-click a folder in the Explorer and pick the same command.
 
+## Local tab
+
+What exists only on your machine, so you can act on it:
+
+- Uncommitted files and changed lines (added plus deleted, untracked files included).
+- Time since the last commit.
+- Commits that are not on any remote, as of your last fetch or push.
+- Local branches not merged into the main branch.
+
+A status bar item shows the uncommitted work and turns to a warning when a limit is exceeded. Click it to open this tab, or run **Code Monitoring: Open Local Changes**. The limits are settings under `codeMonitoring.limits`; turn the item off with `codeMonitoring.statusBar`.
+
+## Health tab
+
+- **Do next:** up to five suggestions, most urgent first.
+- Test lines per 100 lines of code, long files, TODO/FIXME notes and their history, branch points (a rough measure of complexity) and copied blocks of six lines or more.
+
+## Changes tab
+
+- Share of large commits, fix commits (read from messages) and code commits that touch no test.
+- **Hotspots** (commits × lines) and churn for each file.
+- Source files usually changed together.
+
+The numbers on these two tabs are estimates from text and history. Use them to decide where to look.
+
 ## File tab
 
 - Charts for lines over time, net growth, cumulative growth, added/deleted lines and the top 10 files. Each point is a commit time, with the clock shown when several fall on one day; very long histories are grouped by day or week. Zoom with the slider or `Ctrl` + wheel. Charts are drawn with [Apache ECharts](https://echarts.apache.org) (Apache-2.0).
