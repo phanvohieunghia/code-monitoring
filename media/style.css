@@ -200,3 +200,21 @@ button { transition: background-color 0.15s, color 0.15s, border-color 0.15s; }
 tbody tr { transition: background-color 0.15s; }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } .card:hover { transform: none; } }
 .note { margin: 0 0 8px; color: var(--muted); }
+
+/* Local tab */
+.segmented[hidden] { display: none; }
+.alert, .card strong.alert { color: var(--vscode-editorWarning-foreground, #cca700); }
+ul.alerts { margin: 12px 0 0; padding-left: 28px; }
+main > .cards + .note { margin-top: 12px; }
+.items { max-height: 260px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.items li { display: flex; gap: 12px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.items li:last-child { border-bottom: 0; }
+.items .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.section { margin-bottom: 8px; }
+
+/* Health and Changes tabs */
+td.alert { color: var(--vscode-editorWarning-foreground, #cca700); }
+.actions { margin: 0; padding-left: 20px; }
+.actions li { padding: 3px 0; overflow-wrap: anywhere; }
+.pair { display: flex; flex-direction: column; align-items: flex-start; }
+.pair button { max-width: 100%; }

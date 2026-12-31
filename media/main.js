@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   const vscode = acquireVsCodeApi();
-  const { metrics, commitRows, search, sort, tree, visible, series, cumulate, languageOf, areaOf, languages, linesAt } = window.Model;
+  const { isCode, commitHealth, coupling, healthRows, codeHealth, actions, age, localSummary, metrics, commitRows, search, sort, tree, visible, series, cumulate, languageOf, areaOf, languages, linesAt } = window.Model;
   const SVG = 'http://www.w3.org/2000/svg';
   const { echarts } = window;
   const PAGE = 200;
@@ -36,10 +36,34 @@
     ['deleted', 'Deleted'],
     ['net', 'Net'],
   ];
-  const TEXT_KEYS = ['path', 'subject', 'hash', 'author'];
+  const LOCAL_COLUMNS = [
+    ['path', 'File'],
+    ['status', 'Status'],
+    ['added', 'Added'],
+    ['deleted', 'Deleted'],
+    ['total', 'Changed lines'],
+  ];
+  const CHANGE_COLUMNS = [
+    ['path', 'File'],
+    ['hotspot', 'Hotspot'],
+    ['commits', 'Commits'],
+    ['lines', 'Lines'],
+    ['added', 'Added'],
+    ['deleted', 'Deleted'],
+    ['churn', 'Churn'],
+  ];
+  const HEALTH_COLUMNS = [
+    ['path', 'File'],
+    ['lines', 'Lines'],
+    ['net', 'Net growth'],
+    ['branches', 'Branch points'],
+    ['todos', 'TODO/FIXME'],
+    ['duplicated', 'Duplicated lines'],
+  ];
+  const TEXT_KEYS = ['path', 'status', 'subject', 'hash', 'author'];
   const PERIODS = [[7, '7 days'], [30, '30 days'], [90, '90 days'], [365, '1 year'], [0, 'All time']];
 
-  const state = Object.assign({ query: '', days: 90, key: 'speed', dir: -1, selected: null, tab: 'files', commitKey: 'time', commitDir: -1, commit: null, langKey: 'lines', langDir: -1, layout: 'list', folders: {}, limit: PAGE }, vscode.getState());
+  const state = Object.assign({ query: '', days: 90, key: 'speed', dir: -1, selected: null, tab: 'files', commitKey: 'time', commitDir: -1, commit: null, langKey: 'lines', langDir: -1, localKey: 'total', localDir: -1, changeKey: 'hotspot', changeDir: -1, healthKey: 'lines', healthDir: -1, layout: 'list', folders: {}, limit: PAGE }, vscode.getState());
   let data = null;
 
   // All content goes through textContent, so file names cannot inject HTML.
@@ -57,6 +81,7 @@
   const num = (n) => Math.round(n).toLocaleString('en-US');
   const compact = (n) => n.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 });
   const fmt = {
+    churn: (n) => `${num(n)}%`,
     share: (n) => `${n.toLocaleString('en-US', { maximumFractionDigits: 1 })}%`,
     speed: (n) => (n > 0 ? '+' : '') + n.toLocaleString('en-US', { maximumFractionDigits: 1 }),
     net: (n) => (n > 0 ? '+' : '') + num(n),
@@ -90,7 +115,7 @@
 
   const app = document.getElementById('app');
   const input = el('input', { type: 'search', value: state.query, spellcheck: 'false' });
-  const tabs = [['files', 'Files'], ['languages', 'Languages'], ['areas', 'Areas'], ['commits', 'Commits']].map(([id, label]) =>
+  const tabs = [['local', 'Local'], ['health', 'Health'], ['changes', 'Changes'], ['files', 'Files'], ['languages', 'Languages'], ['areas', 'Areas'], ['commits', 'Commits']].map(([id, label]) =>
     el('button', { type: 'button', 'data-tab': id, onclick: () => update({ tab: id }) }, label));
   const periods = PERIODS.map(([days, label]) =>
     el('button', { type: 'button', 'data-days': days, onclick: () => update({ days }) }, label));
@@ -100,6 +125,7 @@
     reload.classList.add('busy');
     vscode.postMessage({ type: 'refresh' });
   } }, icon('reload'));
+  const timeRange = el('div', { class: 'segmented', role: 'group', 'aria-label': 'Time range' }, ...periods);
   const content = el('main', {}, el('p', { class: 'empty', role: 'status' }, 'Reading folder…'));
   app.append(
     el('header', { class: 'toolbar' },
@@ -108,7 +134,7 @@
         el('label', { class: 'search' }, icon('search'), input),
         reload),
       el('div', { class: 'toolbar-row' },
-        el('div', { class: 'segmented', role: 'group', 'aria-label': 'Time range' }, ...periods),
+        timeRange,
         el('div', { class: 'sort' }, order, direction))),
     content
   );
@@ -124,12 +150,18 @@
     typing = setTimeout(() => update({ query: input.value }), 120);
   });
   const sorting = () => ({
+    local: { columns: LOCAL_COLUMNS, key: state.localKey, dir: state.localDir },
+    health: { columns: HEALTH_COLUMNS, key: state.healthKey, dir: state.healthDir },
+    changes: { columns: CHANGE_COLUMNS, key: state.changeKey, dir: state.changeDir },
     files: { columns: COLUMNS, key: state.key, dir: state.dir },
     languages: { columns: LANGUAGE_COLUMNS, key: state.langKey, dir: state.langDir },
     areas: { columns: [['path', 'Area'], ...LANGUAGE_COLUMNS.slice(1)], key: state.langKey, dir: state.langDir },
     commits: { columns: COMMIT_COLUMNS, key: state.commitKey, dir: state.commitDir },
   })[state.tab];
   const sortBy = (key, dir = TEXT_KEYS.includes(key) ? 1 : -1) => update({
+    local: { localKey: key, localDir: dir },
+    health: { healthKey: key, healthDir: dir },
+    changes: { changeKey: key, changeDir: dir },
     files: { key, dir },
     languages: { langKey: key, langDir: dir },
     areas: { langKey: key, langDir: dir },
@@ -460,7 +492,7 @@
 
   // Each column's largest absolute value among the rows on screen; bars are drawn against it.
   let scale = {};
-  const BAR_KEYS = ['lines', 'added', 'deleted', 'net', 'speed', 'commits', 'files', 'total', 'share'];
+  const BAR_KEYS = ['lines', 'added', 'deleted', 'net', 'speed', 'commits', 'files', 'total', 'share', 'hotspot', 'churn', 'branches', 'todos', 'duplicated'];
   const measure = (rows) => {
     sameDay = repeatedDays(rows.map((r) => r.time || r.last).filter(Boolean));
     scale = Object.fromEntries(BAR_KEYS.map((k) => [k, rows.reduce((max, r) => Math.max(max, Math.abs(r[k] || 0)), 0)]));
@@ -622,6 +654,124 @@
     ];
   }
 
+  /** What exists only on this machine. The time range does not apply here. */
+  function localView() {
+    const { local } = data;
+    if (!local) return [emptyState('This folder is not a git repository.')];
+    const now = data.generatedAt;
+    const summary = localSummary(local, data.limits, now);
+    const { key, dir } = sorting();
+    const all = local.files.map((f) => ({ ...f, total: f.added + f.deleted }));
+    const rows = sort(search(all, state.query), key, dir);
+    const warned = new Set(summary.warnings.map((w) => w.key));
+    const flag = (name, label, value) => card(label, value, warned.has(name) ? 'alert' : '');
+    const items = (title, list, empty) => panel(title, list.length ? el('ul', { class: 'items' }, ...list) : el('p', { class: 'note' }, empty));
+    const open = (f) => (f.status === 'Deleted'
+      ? pathLabel(f.path)
+      : el('button', { type: 'button', class: 'link', 'data-focus': `row:${f.path}`, onclick: () => vscode.postMessage({ type: 'open', path: f.path }) }, pathLabel(f.path)));
+    measure(rows);
+    return [
+      el('h2', {}, 'On this machine'),
+      el('div', { class: 'cards' },
+        flag('files', 'Uncommitted files', num(summary.files)),
+        flag('lines', 'Uncommitted lines', num(summary.lines)),
+        flag('time', 'Since last commit', local.lastCommit ? age(now - local.lastCommit) : '—'),
+        flag('unpushed', 'Unpushed commits', num(local.unpushedCount)),
+        flag('branches', 'Unmerged branches', num(local.branches.length))),
+      summary.warnings.length
+        ? el('ul', { class: 'warning alerts', role: 'status' }, ...summary.warnings.map((w) => el('li', {}, w.text)))
+        : el('p', { class: 'note' }, 'Everything is within your limits.'),
+      el('div', { class: 'charts' },
+        items(local.hasRemote ? 'Unpushed commits' : 'Unpushed commits (no remote configured)',
+          local.unpushed.map((c) => el('li', {}, el('span', { class: 'mono' }, c.hash), el('span', { class: 'grow', title: c.subject }, c.subject), el('span', {}, `${age(now - c.time)} ago`))),
+          'Every commit is on a remote.'),
+        items(`Branches not merged into ${local.base || 'the main branch'}`,
+          local.branches.map((b) => el('li', {}, el('span', { class: 'grow', title: b.name }, b.current ? `${b.name} (current)` : b.name),
+            el('span', { class: !b.current && now - b.time > data.limits.staleBranchDays * 86400 ? 'alert' : '' }, `${age(now - b.time)} ago`))),
+          'No unmerged branches.')),
+      el('h3', { class: 'section' }, 'Uncommitted files'),
+      rows.length
+        ? dataTable(rows, 'files', rows.slice(0, state.limit).map((r) =>
+          el('tr', {}, el('td', { class: 'text' }, open(r)), el('td', { class: 'text' }, r.status), ...['added', 'deleted', 'total'].map((k) => cell(k, r[k])))))
+        : emptyState(local.files.length ? 'No files match your search.' : 'Nothing to commit.', state.query),
+    ];
+  }
+
+  const percent = (n) => `${num(n)}%`;
+  const openFile = (path) => vscode.postMessage({ type: 'open', path });
+  const fileButton = (path) => el('button', { type: 'button', class: 'link', 'data-focus': `file:${path}`, onclick: () => openFile(path) }, pathLabel(path));
+  const alertCard = (label, value, over) => card(label, value, over ? 'alert' : '');
+  const list = (title, items, empty) => panel(title, items.length ? el('ul', { class: 'items' }, ...items) : el('p', { class: 'note' }, empty));
+
+  /** A sortable table of files, limited to the search. */
+  function fileTable(rows, columns, flagged) {
+    const { key, dir } = sorting();
+    const found = sort(search(rows, state.query), key, dir);
+    if (!found.length) return emptyState(rows.length ? 'No files match your search.' : 'This folder has no code files.', state.query);
+    measure(found);
+    return dataTable(found, 'files', found.slice(0, state.limit).map((r) =>
+      el('tr', {}, el('td', { class: 'text' }, fileButton(r.path)), ...columns.slice(1).map(([k]) => {
+        const td = cell(k, r[k]);
+        if (flagged(k, r)) td.classList.add('alert');
+        return td;
+      }))));
+  }
+
+  function changesView() {
+    const now = data.generatedAt;
+    const commits = commitRows(data.commits, state.days, now);
+    const made = commitHealth(commits, data.limits);
+    const rows = healthRows(data.files, state.days, now).filter((r) => r.commits);
+    const pairs = coupling(commits, data.files.map((f) => f.path));
+    return [
+      el('h2', {}, 'How code changes'),
+      el('div', { class: 'cards' },
+        card('Commits', num(made.commits)),
+        alertCard('Large commits', percent(made.largeShare), made.largeShare > 20),
+        card('Fix commits', percent(made.fixShare)),
+        alertCard('Code without tests', percent(made.untestedShare), made.untestedShare > 50)),
+      el('p', { class: 'note' }, `Large: over ${data.limits.filesPerCommit} files or ${data.limits.linesPerCommit} changed lines. Fix commits are read from messages. Without tests: commits that change code but no test file.`),
+      el('div', { class: 'charts' },
+        list('Large commits', made.large.slice().reverse().slice(0, 50).map((r) =>
+          el('li', {}, el('span', { class: 'mono' }, r.hash), el('span', { class: 'grow', title: r.subject }, r.subject),
+            el('span', {}, `${num(r.files)} files · ${num(r.total)} lines`))), 'No large commits.'),
+        list('Files changed together', pairs.map((p) =>
+          el('li', {}, el('span', { class: 'grow pair' }, fileButton(p.a), fileButton(p.b)), el('span', {}, `${num(p.shared)} commits · ${percent(p.strength)}`))),
+          'No pair of files is usually changed together.')),
+      el('h3', { class: 'section' }, 'Hotspots'),
+      el('p', { class: 'note' }, 'Hotspot = commits × lines. Churn = lines deleted for every 100 added.'),
+      fileTable(rows, CHANGE_COLUMNS, () => false),
+    ];
+  }
+
+  function healthView() {
+    const now = data.generatedAt;
+    const rows = healthRows(data.files, state.days, now);
+    const health = codeHealth(rows, data.limits);
+    const todo = actions({ rows, commits: commitRows(data.commits, state.days, now), local: data.local, limits: data.limits, now });
+    const history = data.todoHistory.length
+      ? series([{ lines: health.todos, uncommitted: 0, commits: data.todoHistory }], state.days, now)
+      : [];
+    return [
+      el('h2', {}, 'Code health'),
+      el('div', { class: 'cards' },
+        alertCard('Test lines per 100', num(health.testRatio), health.testRatio < data.limits.testRatio),
+        alertCard('Long files', num(health.long.length), health.long.length > 0),
+        card('TODO/FIXME', num(health.todos)),
+        card('Branch points', num(health.branches)),
+        alertCard('Duplicated code', percent(health.duplicatedShare), health.duplicatedShare > 5)),
+      panel('Do next', todo.length
+        ? el('ol', { class: 'actions' }, ...todo.map((a) => el('li', {},
+          a.path ? el('button', { type: 'button', class: 'link', onclick: () => openFile(a.path) }, a.text)
+            : a.tab ? el('button', { type: 'button', class: 'link', onclick: () => update({ tab: a.tab }) }, a.text) : a.text)))
+        : el('p', { class: 'note' }, 'Nothing needs attention.')),
+      history.length ? panel('TODO/FIXME over time', lineChart('TODO and FIXME notes over time', history, 'lines', compact, (b) => `${moment(b.end)}\n${num(b.lines)} TODO/FIXME`)) : null,
+      el('h3', { class: 'section' }, 'Files'),
+      el('p', { class: 'note' }, 'Code files only. Branch points and duplicated lines are estimates read from the text, so check before acting.'),
+      fileTable(rows.filter((r) => isCode(r.path)), HEALTH_COLUMNS, (k, r) => k === 'lines' && r.lines > data.limits.fileLines),
+    ];
+  }
+
   function filesView() {
     const all = data.files.map((f) => metrics(f, state.days, data.generatedAt));
     const rows = sort(search(all, state.query), state.key, state.dir);
@@ -665,6 +815,7 @@
     for (const p of periods) p.setAttribute('aria-pressed', String(Number(p.dataset.days) === state.days));
     input.placeholder = state.tab === 'commits' ? 'Search message, author, hash, file…' : 'Search files… (e.g. src .ts -test)';
     input.setAttribute('aria-label', state.tab === 'commits' ? 'Search commits' : 'Search files');
+    timeRange.hidden = state.tab === 'local';
     if (!data) return;
 
     // Rebuilding the view must not lose keyboard focus or the table's scroll position.
@@ -675,7 +826,7 @@
     animate = showing !== shownView;
     shownView = showing;
     content.classList.toggle('enter', animate);
-    const view = { files: filesView, languages: groupView, areas: groupView, commits: commitsView }[state.tab]();
+    const view = { local: localView, health: healthView, changes: changesView, files: filesView, languages: groupView, areas: groupView, commits: commitsView }[state.tab]();
     // el() drops nulls; replaceChildren() does not.
     content.replaceChildren(...[data.warning ? el('p', { class: 'warning', role: 'status' }, data.warning) : null, ...view].filter(Boolean));
     drawCharts();
@@ -687,6 +838,10 @@
   window.addEventListener('message', ({ data: msg }) => {
     if (msg.type === 'data') {
       data = msg.data;
+      if (msg.tab) {
+        state.tab = msg.tab;
+        vscode.setState(state);
+      }
       reload.classList.remove('busy');
       render();
     } else if (msg.type === 'error') {
