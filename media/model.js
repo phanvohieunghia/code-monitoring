@@ -235,6 +235,121 @@
     return 'Other';
   }
 
+  const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|py|java|kt|kts|swift|go|rs|c|h|cpp|cc|cxx|hpp|hh|cs|m|mm|php|rb|dart|scala|lua|r|sh|bash|zsh|ps1|sql|vue|svelte|astro)$/i;
+  /** Whether a file holds program code, not data, docs or markup. */
+  const isCode = (path) => CODE.test(path);
+
+  // Unicode-aware word edges, because \b does not work around Vietnamese letters.
+  const FIX = /(^|[^\p{L}])(fix(es|ed)?|bug(fix)?|hotfix|sửa lỗi|sua loi)($|[^\p{L}])/iu;
+  const isSource = (path) => isCode(path) && areaOf(path) !== 'Tests';
+
+  /** How the commits of the last `days` days were made. */
+  function commitHealth(rows, limits) {
+    const large = rows.filter((r) => r.files > limits.filesPerCommit || r.total > limits.linesPerCommit);
+    const fixes = rows.filter((r) => FIX.test(r.subject));
+    const source = rows.filter((r) => r.commit.files.some(([p]) => isSource(p)));
+    const untested = source.filter((r) => !r.commit.files.some(([p]) => areaOf(p) === 'Tests'));
+    const percent = (part, whole) => (whole.length ? (part.length / whole.length) * 100 : 0);
+    return {
+      commits: rows.length,
+      large,
+      largeShare: percent(large, rows),
+      fixShare: percent(fixes, rows),
+      untestedShare: percent(untested, source),
+    };
+  }
+
+  /** Pairs of files usually changed in the same commit: a sign of a hidden dependency. */
+  function coupling(rows, paths) {
+    // Source files only: docs, manifests and tests change along with everything.
+    const exists = new Set(paths.filter(isSource));
+    const count = new Map();
+    const pairs = new Map();
+    for (const row of rows) {
+      const files = row.commit.files.map((f) => f[0]).filter((p) => exists.has(p)).sort();
+      // Sweeping commits (renames, formatting) would link everything to everything.
+      if (files.length > 20) continue;
+      files.forEach((a, i) => {
+        count.set(a, (count.get(a) || 0) + 1);
+        for (const b of files.slice(i + 1)) {
+          const key = `${a}\0${b}`;
+          pairs.set(key, (pairs.get(key) || 0) + 1);
+        }
+      });
+    }
+    return [...pairs]
+      .map(([key, shared]) => {
+        const [a, b] = key.split('\0');
+        return { a, b, shared, strength: (shared / Math.min(count.get(a), count.get(b))) * 100 };
+      })
+      .filter((p) => p.shared >= 3 && p.strength >= 50)
+      .sort((x, y) => y.shared - x.shared || y.strength - x.strength)
+      .slice(0, 20);
+  }
+
+  /** File rows with the numbers the Changes and Health tabs show. */
+  function healthRows(files, days, now) {
+    return files.map((f) => {
+      const row = metrics(f, days, now);
+      return {
+        ...row,
+        // Big files that change often are where refactoring pays off first.
+        hotspot: isCode(f.path) ? row.commits * f.lines : 0,
+        churn: row.added ? (row.deleted / row.added) * 100 : 0,
+        todos: f.todos || 0,
+        branches: f.branches || 0,
+        duplicated: f.duplicated || 0,
+      };
+    });
+  }
+
+  /** Whole-project health numbers. */
+  function codeHealth(rows, limits) {
+    const sum = (list, key) => list.reduce((s, r) => s + r[key], 0);
+    const code = rows.filter((r) => isCode(r.path));
+    const source = code.filter((r) => areaOf(r.path) !== 'Tests');
+    const sourceLines = sum(source, 'lines');
+    const testLines = sum(code, 'lines') - sourceLines;
+    return {
+      testRatio: sourceLines ? (testLines / sourceLines) * 100 : 0,
+      long: source.filter((r) => r.lines > limits.fileLines).sort((a, b) => b.lines - a.lines),
+      todos: sum(code, 'todos'),
+      branches: sum(code, 'branches'),
+      duplicatedShare: sourceLines ? (sum(source, 'duplicated') / sourceLines) * 100 : 0,
+    };
+  }
+
+  /** Up to five things worth doing, most urgent first: { text, path?, tab? }. */
+  function actions({ rows, commits, local, limits, now }) {
+    const out = [];
+    const health = codeHealth(rows, limits);
+    if (local) {
+      for (const w of localSummary(local, limits, now).warnings.slice(0, 2)) out.push({ text: w.text, tab: 'local' });
+    }
+    const hot = health.long.filter((r) => r.commits > 1).sort((a, b) => b.hotspot - a.hotspot)[0];
+    if (hot) out.push({ text: `Split ${hot.path}: ${hot.lines} lines, changed in ${hot.commits} commits.`, path: hot.path });
+    const copied = rows.filter((r) => r.duplicated >= 20).sort((a, b) => b.duplicated - a.duplicated)[0];
+    if (copied) {
+      const other = copied.file.duplicatedWith;
+      out.push({ text: `Remove copied code: ${copied.duplicated} lines of ${copied.path} also appear ${other === copied.path ? 'elsewhere in it' : `in ${other}`}.`, path: copied.path });
+    }
+    const source = rows.some((r) => isSource(r.path));
+    if (source && health.testRatio < limits.testRatio) {
+      out.push({ text: `Add tests: ${Math.round(health.testRatio)} test lines per 100 lines of code (target ${limits.testRatio}).` });
+    }
+    const made = commitHealth(commits, limits);
+    if (made.commits >= 5 && made.largeShare > 20) {
+      out.push({ text: `Commit in smaller parts: ${Math.round(made.largeShare)}% of commits are over ${limits.filesPerCommit} files or ${limits.linesPerCommit} lines.`, tab: 'changes' });
+    }
+    if (!hot && health.long.length) {
+      const big = health.long[0];
+      out.push({ text: `Split ${big.path}: ${big.lines} lines (limit ${limits.fileLines}).`, path: big.path });
+    }
+    const todo = rows.filter((r) => r.todos).sort((a, b) => b.todos - a.todos)[0];
+    if (todo) out.push({ text: `Clear TODO/FIXME notes: ${health.todos} in total, ${todo.todos} in ${todo.path}.`, path: todo.path });
+    return out.slice(0, 5);
+  }
+
   /** Sums file rows by group, by default the language. `share` is the percentage of all lines. */
   function languages(rows, nameOf = languageOf) {
     const groups = new Map();
@@ -264,7 +379,34 @@
     return buckets.map((b) => ({ ...b, total: (total += b.added - b.deleted) }));
   }
 
-  const api = { areaOf, languageOf, languages, linesAt, cumulate, metrics, commitRows, search, sort, tree, visible, series };
+  /** Totals of the local state, and a message for each limit that is exceeded. */
+  function localSummary(local, limits, now) {
+    const added = local.files.reduce((s, f) => s + f.added, 0);
+    const deleted = local.files.reduce((s, f) => s + f.deleted, 0);
+    const files = local.files.length;
+    const lines = added + deleted;
+    // Only matters while there is something to commit.
+    const hours = files && local.lastCommit ? Math.max(0, (now - local.lastCommit) / 3600) : 0;
+    const stale = local.branches.filter((b) => !b.current && now - b.time > limits.staleBranchDays * DAY).length;
+    const count = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : word.endsWith('ch') ? 'es' : 's'}`;
+    const warnings = [
+      files > limits.uncommittedFiles && ['files', `${count(files, 'file')} not committed (limit ${limits.uncommittedFiles}). Commit in smaller parts.`],
+      lines > limits.uncommittedLines && ['lines', `${count(lines, 'changed line')} not committed (limit ${limits.uncommittedLines}).`],
+      hours > limits.hoursSinceCommit && ['time', `Last commit was ${age(hours * 3600)} ago and there are uncommitted changes.`],
+      local.unpushedCount > limits.unpushedCommits && ['unpushed', `${count(local.unpushedCount, 'commit')} only on this machine (limit ${limits.unpushedCommits}). Push them.`],
+      stale > 0 && ['branches', `${count(stale, 'unmerged branch')} with no commit for over ${limits.staleBranchDays} days.`],
+    ].filter(Boolean).map(([key, text]) => ({ key, text }));
+    return { files, lines, added, deleted, hours, stale, warnings };
+  }
+
+  /** A duration in its largest whole unit. */
+  function age(seconds) {
+    if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+    if (seconds < 2 * DAY) return `${Math.floor(seconds / 3600)}h`;
+    return `${Math.floor(seconds / DAY)}d`;
+  }
+
+  const api = { isCode, commitHealth, coupling, healthRows, codeHealth, actions, age, localSummary, areaOf, languageOf, languages, linesAt, cumulate, metrics, commitRows, search, sort, tree, visible, series };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Model = api;
 })(this);
