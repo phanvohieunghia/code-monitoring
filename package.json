@@ -2,26 +2,45 @@
   "name": "code-monitoring",
   "displayName": "Code Monitoring",
   "description": "Line counts and growth rate for every file and commit, from git history",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "publisher": "noahphan",
   "icon": "media/icon.png",
   "license": "UNLICENSED",
-  "engines": { "vscode": "^1.80.0" },
-  "categories": ["Visualization"],
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Visualization"
+  ],
   "main": "./src/extension.js",
-  "activationEvents": ["onStartupFinished"],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "capabilities": {
-    "untrustedWorkspaces": { "supported": false, "description": "This extension runs git inside the folder." },
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "This extension runs git inside the folder."
+    },
     "virtualWorkspaces": false
   },
   "contributes": {
     "commands": [
-      { "command": "codeMonitoring.open", "title": "Code Monitoring: Open Dashboard" },
-      { "command": "codeMonitoring.openLocal", "title": "Code Monitoring: Open Local Changes" }
+      {
+        "command": "codeMonitoring.open",
+        "title": "Code Monitoring: Open Dashboard"
+      },
+      {
+        "command": "codeMonitoring.openLocal",
+        "title": "Code Monitoring: Open Local Changes"
+      }
     ],
     "menus": {
       "explorer/context": [
-        { "command": "codeMonitoring.open", "when": "explorerResourceIsFolder", "group": "navigation@99" }
+        {
+          "command": "codeMonitoring.open",
+          "when": "explorerResourceIsFolder",
+          "group": "navigation@99"
+        }
       ]
     },
     "configuration": {
@@ -29,20 +48,74 @@
       "properties": {
         "codeMonitoring.exclude": {
           "type": "array",
-          "items": { "type": "string" },
-          "default": ["node_modules/", "dist/", "out/", "build/", "vendor/", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", ".min.js", ".min.css", ".map"],
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "node_modules/",
+            "dist/",
+            "out/",
+            "build/",
+            "vendor/",
+            "package-lock.json",
+            "yarn.lock",
+            "pnpm-lock.yaml",
+            ".min.js",
+            ".min.css",
+            ".map"
+          ],
           "description": "Files to skip: entries ending in / are folder names, entries starting with . are file extensions, anything else is a file name."
         },
-        "codeMonitoring.statusBar": { "type": "boolean", "default": true, "description": "Show uncommitted and unpushed work in the status bar." },
-        "codeMonitoring.limits.uncommittedFiles": { "type": "number", "default": 10, "description": "Warn when more files than this are not committed." },
-        "codeMonitoring.limits.uncommittedLines": { "type": "number", "default": 300, "description": "Warn when more changed lines (added plus deleted) than this are not committed." },
-        "codeMonitoring.limits.hoursSinceCommit": { "type": "number", "default": 4, "description": "Warn when there are uncommitted changes and the last commit is older than this many hours." },
-        "codeMonitoring.limits.unpushedCommits": { "type": "number", "default": 5, "description": "Warn when more commits than this are not on any remote." },
-        "codeMonitoring.limits.staleBranchDays": { "type": "number", "default": 14, "description": "Warn about unmerged branches with no commit for this many days." },
-        "codeMonitoring.limits.fileLines": { "type": "number", "default": 500, "description": "Flag source files longer than this many lines." },
-        "codeMonitoring.limits.filesPerCommit": { "type": "number", "default": 10, "description": "A commit with more files than this counts as large." },
-        "codeMonitoring.limits.linesPerCommit": { "type": "number", "default": 400, "description": "A commit with more changed lines than this counts as large." },
-        "codeMonitoring.limits.testRatio": { "type": "number", "default": 20, "description": "Target number of test lines per 100 lines of source code." }
+        "codeMonitoring.statusBar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show uncommitted and unpushed work in the status bar."
+        },
+        "codeMonitoring.limits.uncommittedFiles": {
+          "type": "number",
+          "default": 10,
+          "description": "Warn when more files than this are not committed."
+        },
+        "codeMonitoring.limits.uncommittedLines": {
+          "type": "number",
+          "default": 300,
+          "description": "Warn when more changed lines (added plus deleted) than this are not committed."
+        },
+        "codeMonitoring.limits.hoursSinceCommit": {
+          "type": "number",
+          "default": 4,
+          "description": "Warn when there are uncommitted changes and the last commit is older than this many hours."
+        },
+        "codeMonitoring.limits.unpushedCommits": {
+          "type": "number",
+          "default": 5,
+          "description": "Warn when more commits than this are not on any remote."
+        },
+        "codeMonitoring.limits.staleBranchDays": {
+          "type": "number",
+          "default": 14,
+          "description": "Warn about unmerged branches with no commit for this many days."
+        },
+        "codeMonitoring.limits.fileLines": {
+          "type": "number",
+          "default": 500,
+          "description": "Flag source files longer than this many lines."
+        },
+        "codeMonitoring.limits.filesPerCommit": {
+          "type": "number",
+          "default": 10,
+          "description": "A commit with more files than this counts as large."
+        },
+        "codeMonitoring.limits.linesPerCommit": {
+          "type": "number",
+          "default": 400,
+          "description": "A commit with more changed lines than this counts as large."
+        },
+        "codeMonitoring.limits.testRatio": {
+          "type": "number",
+          "default": 20,
+          "description": "Target number of test lines per 100 lines of source code."
+        }
       }
     }
   },
